@@ -4,6 +4,12 @@
 
 This repository contains the VitePress site, Vue components and Markdown articles. The companion [WFPedia/Media](https://github.com/WFPedia/Media) repository contains images and videos served at `https://cdn.wfpedia.com/`. You can run the site without a local copy of the media.
 
+## Contribute a guide
+
+Edit the Markdown in [docs/posts](docs/posts/) on a branch or fork of **WFPedia/Site** and open a pull request against `main`. For a new screenshot, first submit it to [WFPedia/Media](https://github.com/WFPedia/Media), wait for the file to go live and check its CDN URL. Then use that URL in the article.
+
+Merging to `main` starts [Publish main](https://github.com/WFPedia/Site/actions/workflows/publish.yml). It forwards changed files to the production branch. Hosting then deploys the update separately. A green run confirms synchronization. Check the live URL to verify deployment. Changes under `.github/` stay here. Avoid CI-skip markers in commit messages. If a publish run is missed, a maintainer can run it again on `main`.
+
 ## Run locally
 
 Use Node.js 24 and the pnpm version pinned in [package.json](package.json). From the repository root, run the following commands.
@@ -66,7 +72,7 @@ guide:
 
 ## Review and release
 
-Start with a local branch. Include the game version for gameplay changes and screenshots for layout changes. Test a narrow screen, light and dark themes, search and chapter links. Remove private information from screenshots, metadata, URLs and commit author details before sharing. Check deployment triggers with the maintainers before pushing to any repository connected to production.
+Start with a local branch. Include the game version for gameplay changes and screenshots for layout changes. Test a narrow screen, light and dark themes, search and chapter links. Remove private information from screenshots, metadata, URLs and commit author details before sharing. Keep private configuration and deployment credentials out of guide changes.
 
 When upgrading Sugarat, verify the module aliases in the VitePress configuration against the installed theme. Check the collection's pagination, external links, tags and banners, the article share button, image preview, video embeds and the Nolebase reading controls.
 

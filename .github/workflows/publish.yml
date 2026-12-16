@@ -1,0 +1,165 @@
+name: Publish main
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# The job uses no API token and executes no repository code.
+permissions: {}
+concurrency:
+  group: publish-main
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'WFPedia/Site' && github.ref == 'refs/heads/main' && github.event.deleted != true
+    environment: production-sync
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Apply public file changes to the production branch
+        shell: python
+        env:
+          SYNC_KEY: ${{ secrets.SYNC_KEY }}
+          SYNC_DESTINATION: ${{ secrets.SYNC_DESTINATION }}
+        run: |
+          # Only Git objects cross the boundary. Nothing from either tree is checked out or run.
+          import os, re, shlex, subprocess, tempfile
+          from pathlib import Path
+
+          START = "14e5d409913a6ec80775d6c20b5fe973cc2e33fa"  # original public snapshot, before automated publishing
+          STATE = b".github/public-source"
+          HOST = "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl"
+
+          def stop(reason):
+              raise SystemExit("::error::" + reason)
+
+          def git(directory, *args, data=None):
+              result = subprocess.run(["git", "-c", "core.autocrlf=false", "-c", "gc.auto=0", *args],
+                                      cwd=directory, input=data, capture_output=True)
+              # Never print remote stderr, private refs, filenames or commit metadata in public logs.
+              if result.returncode:
+                  stop("Git operation failed: " + args[0] + ". Check access, remote main and run again.")
+              return result.stdout
+
+          def fetch(directory, url, shallow):
+              directory.mkdir()
+              git(directory, "init", "--bare", "-q")
+              git(directory, "remote", "add", "origin", url)
+              git(directory, "config", "remote.origin.promisor", "true")
+              git(directory, "config", "remote.origin.partialclonefilter", "blob:none")
+              args = ["--depth=1"] if shallow else []
+              git(directory, "fetch", "--no-tags", "--filter=blob:none", *args,
+                  "origin", "refs/heads/main:refs/remotes/origin/main")
+              return git(directory, "rev-parse", "refs/remotes/origin/main").decode().strip()
+
+          def entries(directory, revision):
+              result = {}
+              for line in git(directory, "ls-tree", "-rz", revision).split(b"\0"):
+                  if line:
+                      info, path = line.split(b"\t", 1)
+                      mode, kind, oid = info.split()
+                      result[path] = (mode, oid)
+              return result
+
+          def put(directory, content):
+              return git(directory, "hash-object", "-w", "--stdin", data=content).strip()
+
+          def synchronize(tmp, public_url, production_url):
+              public, target = tmp / "source", tmp / "destination"
+              print("Reading the public main branch.", flush=True)
+              latest = fetch(public, public_url, False)
+              print("Checking the deployment baseline.", flush=True)
+              parent = fetch(target, production_url, True)
+              private = entries(target, parent)
+              base = START
+              if STATE in private:
+                  base = git(target, "cat-file", "blob", private[STATE][1].decode()).decode("ascii").strip()
+              if not re.fullmatch("[0-9a-f]{40}", base):
+                  stop("Invalid publication marker. A maintainer must check the production repository.")
+              if base == latest:
+                  print("Already up to date.")
+                  return
+              git(public, "merge-base", "--is-ancestor", base, latest)
+              before, after = entries(public, base), entries(public, latest)
+              paths = sorted(p for p in before.keys() | after.keys()
+                             if not p.lower().startswith(b".github/") and before.get(p) != after.get(p))
+              changes = []
+              for p in paths:
+                  old, new, current = before.get(p), after.get(p), private.get(p)
+                  if current == new:
+                      continue
+                  if current != old:
+                      stop("Both sides changed the same path. Nothing was published. Reconcile privately first.")
+                  if new:
+                      if new[0] not in (b"100644", b"100755"):
+                          stop("Symlinks and submodules cannot be published.")
+                      name = p.rsplit(b"/", 1)[-1].lower()
+                      if (name in (b".gitmodules", b".npmrc", b".github", b".netrc")
+                          or name.startswith((b".env", b".dev.vars"))
+                          or name.endswith((b".pem", b".key", b".pfx", b".p12"))):
+                          stop("An unsupported configuration file was found in the public change.")
+                  changes.append(p)
+              if not changes:
+                  print("No production file changes. No push is needed.")
+                  return
+              if sum(p not in after for p in changes) > max(10, len(before) // 10):
+                  stop("Bulk deletion blocked. Split the update or review it with a maintainer.")
+              print("Preparing the approved public changes.", flush=True)
+              expected = private.copy()
+              edits = []
+              for p in changes:
+                  if p not in after:
+                      expected.pop(p)
+                      edits.append(b"0 " + b"0"*40 + b"\t" + p + b"\0")
+              for p in changes:
+                  if p in after:
+                      mode, oid = after[p]
+                      data = git(public, "cat-file", "blob", oid.decode())
+                      if put(target, data) != oid:
+                          stop("Object verification failed.")
+                      expected[p] = after[p]
+                      edits.append(mode + b" " + oid + b"\t" + p + b"\0")
+              marker = put(target, (latest + "\n").encode("ascii"))
+              expected[STATE] = (b"100644", marker)
+              edits.append(b"100644 " + marker + b"\t" + STATE + b"\0")
+              git(target, "read-tree", parent)
+              git(target, "update-index", "-z", "--index-info", data=b"".join(edits))
+              tree = git(target, "write-tree", "--missing-ok").strip().decode()
+              if entries(target, tree) != expected:
+                  stop("The result would touch unexpected files. Nothing was published.")
+              git(target, "config", "user.name", "github-actions[bot]")
+              git(target, "config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com")
+              message = "Publish " + os.environ["GITHUB_REPOSITORY"] + " at " + latest
+              revision = git(target, "commit-tree", tree, "-p", parent, "-m", message).strip().decode()
+              print("Sending a single fast-forward update.", flush=True)
+              git(target, "push", "origin", revision + ":refs/heads/main")
+              actual = git(target, "ls-remote", "origin", "refs/heads/main").split()[0]
+              if actual != revision.encode():
+                  stop("The production branch moved during publication. Check and rerun.")
+              print("Published public revision " + latest + ". Deployment is handled separately.")
+
+          def run():
+              os.umask(0o077)
+              key = os.environ.pop("SYNC_KEY", "")
+              repo = os.environ.pop("SYNC_DESTINATION", "")
+              if not key or not re.fullmatch(r"WFPedia/[A-Za-z0-9_.-]+", repo):
+                  stop("Check the main-only publishing environment and credentials.")
+              with tempfile.TemporaryDirectory() as folder:
+                  tmp = Path(folder)
+                  identity, hosts = tmp / "identity", tmp / "known_hosts"
+                  identity.write_text(key.strip() + "\n")
+                  hosts.write_text(HOST + "\n")
+                  os.environ["GIT_TERMINAL_PROMPT"] = "0"
+                  os.environ["GIT_SSH_COMMAND"] = shlex.join([
+                      "ssh", "-F", "/dev/null", "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes",
+                      "-o", "StrictHostKeyChecking=yes", "-o", "UserKnownHostsFile=" + str(hosts),
+                      "-o", "GlobalKnownHostsFile=/dev/null", "-i", str(identity)])
+                  synchronize(tmp, "https://github.com/" + os.environ["GITHUB_REPOSITORY"] + ".git",
+                              "git@github.com:" + repo + ".git")
+
+          if __name__ == "__main__":
+              try:
+                  run()
+              except Exception:
+                  stop("Unexpected error. No private diagnostics are exposed in this workflow.")
