@@ -22,9 +22,9 @@ onMounted(() => {
 </script>
 
 <template>
-  <aside v-if="live && (!choice || privacy)" class="analytics-choice" aria-label="Analytics preferences" data-pagefind-ignore>
+  <aside v-if="live && (!choice || privacy)" class="analytics-choice" :class="{ 'on-home': route.path === '/' }" aria-label="Analytics preferences" data-pagefind-ignore>
     <span v-if="choice" role="status">Google Analytics is {{ choice === 'allow' ? 'on' : 'off' }} for this browser.</span>
-    <span v-else>Allow Google Analytics cookies to help us see which guides get read?</span>
+    <span v-else>Allow Google Analytics cookies to measure guide visits?</span>
     <a v-if="!privacy" href="/posts/site/privacy#google-analytics">Privacy</a>
     <div class="choices">
       <button v-if="choice !== 'decline'" type="button" @click="choose('decline')">{{ choice ? 'Turn off' : 'Decline' }}</button>
@@ -65,7 +65,18 @@ onMounted(() => {
   font-weight: 600;
 }
 .choices button:hover, .choices button:focus-visible { border-color: var(--vp-c-brand-1); }
-@media (max-width: 760px) {
+/* Use the space above the logo on short displays. Scroll away with the intro. */
+@media (min-width: 666px) and (max-height: 760px), (max-width: 665px) and (max-height: 600px) {
+  .analytics-choice.on-home {
+    position: absolute;
+    top: calc(var(--vp-nav-height, 64px) + 4px);
+    bottom: auto;
+  }
+}
+@media (max-width: 665px) and (max-height: 600px) {
+  :global(.directory-page:has(.analytics-choice.on-home) .DocIntro) { padding-top: 118px; }
+}
+@media (max-width: 665px) {
   .analytics-choice { max-width: min(390px, calc(100% - 24px)); text-align: center; }
   .choices button { min-height: 40px; }
 }
