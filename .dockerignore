@@ -1,0 +1,33 @@
+# Only send site sources, the lockfile and the web server configuration.
+**
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!docker/
+!docker/nginx.conf
+!docs/
+!docs/**
+
+# Ignore private files and generated output inside docs as well.
+**/.git
+**/node_modules
+**/.pnpm-store
+**/.npmrc
+**/dist
+**/cache
+**/.temp
+**/*.timestamp-*.mjs
+**/*.timestamp-*.cjs
+**/*.log
+**/.env
+**/.env.*
+**/.dev.vars*
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx
+**/.DS_Store
+**/.codex
+**/.agents
+**/.vscode
+**/.idea

@@ -1,0 +1,34 @@
+node_modules
+.pnpm-store/
+dist
+cache
+.temp
+**/*.timestamp-*.mjs
+**/*.timestamp-*.cjs
+*.log
+*.tsbuildinfo
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+.npmrc
+.dev.vars
+.dev.vars.*
+.wrangler/
+.vercel/
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Editors and local tools
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+.codex/
+.agents/
+vercel.json
+dist.zip
+admin

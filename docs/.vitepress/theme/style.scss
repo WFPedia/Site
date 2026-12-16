@@ -1,0 +1,27 @@
+.VPHome {
+  // 定义遮罩样式
+  // background: radial-gradient(ellipse,
+  //     rgba(var(--bg-gradient-home), 1) 10%,
+  //     rgba(var(--bg-gradient-home), 0) 150%);
+  background: radial-gradient(circle, rgba(var(--bg-gradient-home), 0.6) 150%, rgba(var(--bg-gradient-home), 1) 150%);
+
+  // 自定义首页背景图
+  &::before {
+    background-image: url(https://cdn.wfpedia.com/bg/hydroid.webp);
+    background-size: cover;
+    .dark & {
+      background-image: url(https://cdn.wfpedia.com/bg/jade.webp);
+    }
+  }
+}
+
+// .blog-item {
+//   border-radius: .8rem !important;
+//   background-color: rgba(var(--bg-gradient)) !important;
+//   // border: 1px solid #3F3F46 !important;
+// }
+
+// .dark .blog-item {
+//   background-color: #09090b !important;
+//   border: 1px solid #3F3F46 !important;
+// }
